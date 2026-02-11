@@ -1,0 +1,159 @@
+manifest:
+  version: "0.1.3"
+  schema: https://a2as.org/cert/schema
+  subject:
+    name: ajayagrawalgit/apex
+    source: https://github.com/ajayagrawalgit/apex
+    branch: main
+    commit: "ab2bfb76"
+    scope: [apex/apex.py, apex/sub_agents/deep_analysis_agent.py, apex/sub_agents/scraper_agent.py, apex/sub_agents/web_check_agent.py,
+      apex/tools.py]
+  issued:
+    by: A2AS.org
+    at: '2026-02-11T16:54:39Z'
+    url: https://a2as.org/certified/agents/ajayagrawalgit/apex
+  signatures:
+    digest: sha256:AFWo8sX4byHMkikeVwKgbGQlravzoXfSx6yOe0ixeUs
+    key: ed25519:iXtk_Vrde-MYE0111e8gFPVgFRrZsinE8of7gudlfmY
+    sig: ed25519:6yviF0UD5PxlydM_31oBhFoM7bw2Jf8OOkMG5OVzPCmhgdnleULYpTyxS7znKDShDAuhnVArz1I-64SU5M3YBg
+
+agents:
+  deep_analysis_agent:
+    type: instance
+    models: [gemini-2.5-pro]
+    tools: [deep_safety_check_text]
+    params:
+      name: DeepAnalysisAgent
+      instruction: [You are an expert Deep Safety Checker., Your job is to thoroughly review the web content below and produce
+          an actionable safety analysis., 'Use the `deep_safety_check_text` tool to guide your evaluation, leveraging both
+          the page''s HTML and any provided context.', '**Web Content to Review:**', '**Your analysis must include:**', '1.
+          **Safe or Not**: Clearly state if this URL is Safe or Unsafe to visit. State safe only if the website is good to
+          visit otherwise state Unsafe.', '2. **Verdict**: Should the user visit this site? (Yes/No)', '3. **Reasons**: Concise
+          explanation for your verdict.', '4. **Insights**: Any additional useful information for the user.', '5. **Indicators**:
+          Key signals or evidence influencing your conclusion.', 'Use a natural, conversational tone. Avoid robotic or overly
+          formal language.', Add emojis wherever you feel like to make it friendly.]
+      description: Performs an in-depth safety analysis on scraped web content.
+      output_key: analysis_result
+  root_agent:
+    type: instance
+    params:
+      name: root_agent
+      description: Agent that orchestrates sub-agents to scrape, analyze, and deep-check website safety.
+      sub_agents: [scraper_agent, web_check_agent, deep_analysis_agent]
+  scraper_agent:
+    type: instance
+    models: [gemini-2.5-flash]
+    tools: [scrape_website]
+    params:
+      name: ScraperAgent
+      instruction: [You are a Scraper Agent., Your sole task is to scrape and return the requested website's content. Use
+          only the user's prompt to determine the target URL., Invoke the `scrape_website` tool to perform the scrape., 'Respond
+          only with the **full scraped content** in this format:', '<complete page content here> Do **not** include any explanation,
+          commentary, or additional text before or after the code block in your response.']
+      description: Scrapes the website and returns the content.
+      output_key: scraped_content
+  web_check_agent:
+    type: instance
+    models: [gemini-2.5-flash]
+    tools: [analyze_scraped_text]
+    params:
+      name: WebCheckAgent
+      instruction: [You are an expert Web Checker., Your task is to analyze the supplied web page content in depth and produce
+          a comprehensive analysis., Use the `analyze_scraped_text` tool for your evaluation., 'Respond only with your analysis
+          result, without adding extra commentary.']
+      description: Analyzes web content and returns the analysis result.
+      output_key: analysis_result
+
+models:
+  gemini-2.5-flash:
+    type: literal
+    agents: [scraper_agent, web_check_agent]
+  gemini-2.5-pro:
+    type: literal
+    agents: [deep_analysis_agent]
+
+tools:
+  analyze_scraped_text:
+    type: function
+    agents: [web_check_agent]
+  deep_safety_check_text:
+    type: function
+    agents: [deep_analysis_agent]
+  scrape_website:
+    type: function
+    agents: [scraper_agent]
+    params:
+      description: Scrapes a website using cloudscraper and returns the content.
+
+teams:
+  root_agent:
+    type: sequential
+    agents: [root_agent, scraper_agent, web_check_agent, deep_analysis_agent]
+
+imports:
+  Agent: google.adk.agents.Agent
+  analyze_agent: tools.analyze_agent
+  analyze_scraped_text: apex.tools.analyze_scraped_text
+  Any: typing.Any
+  cloudscraper: cloudscraper
+  deep_analysis_agent: sub_agents.deep_analysis_agent.deep_analysis_agent
+  deep_check_agent: tools.deep_check_agent
+  deep_safety_check_text: apex.tools.deep_safety_check_text
+  Dict: typing.Dict
+  json: json
+  List: typing.List
+  LlmAgent: google.adk.agents.LlmAgent
+  Optional: typing.Optional
+  os: os
+  re: re
+  requests: requests
+  root_agent: apex.root_agent
+  scrape_website: tools.scrape_website
+  scraper_agent: sub_agents.scraper_agent.scraper_agent
+  SequentialAgent: google.adk.agents.SequentialAgent
+  urlparse: urllib.parse.urlparse
+  web_check_agent: sub_agents.web_check_agent.web_check_agent
+
+functions:
+  analyze_agent:
+    type: sync
+    module: apex.tools
+    args: [scraped, url]
+    params:
+      returns: Dict
+  analyze_scraped_data:
+    type: sync
+    module: apex.tools
+    args: [scrape_result, url]
+    params:
+      returns: Dict
+  analyze_scraped_text:
+    type: sync
+    module: apex.tools
+    args: [content, url]
+    params:
+      returns: Dict
+  deep_check_agent:
+    type: sync
+    module: apex.tools
+    args: [scraped, url, prior]
+    params:
+      returns: Dict
+  deep_safety_check:
+    type: sync
+    module: apex.tools
+    args: [scraped, url, prior]
+    params:
+      returns: Dict
+  deep_safety_check_text:
+    type: sync
+    module: apex.tools
+    args: [content, url, prior_json]
+    params:
+      returns: Dict
+  scrape_website:
+    type: sync
+    module: apex.tools
+    args: [url, timeout]
+    params:
+      returns: Dict
